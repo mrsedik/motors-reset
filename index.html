@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>تعيين كلمة مرور جديدة | المهندس جمال كشك</title>
+<style>
+  :root { --brand:#1e3a5f; --accent:#e8833a; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font-family:"Cairo","Segoe UI",Tahoma,sans-serif; background:#eef3f9; color:#1e2a3a; padding:24px; }
+  .card { width:100%; max-width:440px; background:#fff; border-radius:18px; padding:32px 28px;
+          box-shadow:0 12px 40px rgba(30,58,95,.12); }
+  h1 { margin:0 0 8px; font-size:22px; color:var(--brand); text-align:center; }
+  .sub { margin:0 0 22px; font-size:14px; color:#5b6b7f; text-align:center; line-height:1.7; }
+  label { display:block; font-size:14px; margin:14px 0 6px; color:#34455c; }
+  input { width:100%; padding:12px 14px; border:1px solid #cfd9e6; border-radius:10px; font-size:15px; font-family:inherit; }
+  input:focus { outline:2px solid var(--accent); border-color:transparent; }
+  button { width:100%; margin-top:20px; padding:14px; border:0; border-radius:12px; background:var(--accent);
+           color:#fff; font-size:16px; font-weight:700; font-family:inherit; cursor:pointer; }
+  button:disabled { opacity:.6; cursor:default; }
+  .msg { margin:0 0 6px; padding:12px 14px; border-radius:10px; background:#f3f6fa; font-size:14px;
+         line-height:1.7; text-align:center; color:#34455c; }
+  .msg.ok { background:#e8f6ec; color:#1c6b35; }
+  .msg.err { background:#fdecec; color:#a12626; }
+  .go { display:block; margin-top:18px; text-align:center; color:var(--brand); font-weight:700; text-decoration:none; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>تعيين كلمة مرور جديدة</h1>
+  <p class="sub">نظام إدارة المحل — المهندس جمال كشك</p>
+  <p id="msg" class="msg">جاري التحقق من الرابط…</p>
+  <form id="form" hidden>
+    <label for="p1">كلمة المرور الجديدة</label>
+    <input id="p1" type="password" autocomplete="new-password" required minlength="6">
+    <label for="p2">تأكيد كلمة المرور</label>
+    <input id="p2" type="password" autocomplete="new-password" required minlength="6">
+    <button id="save" type="submit">حفظ كلمة المرور</button>
+  </form>
+  <a id="go" class="go" href="https://motorcycle-shop-egypt-2026.vercel.app/" hidden>الدخول إلى التطبيق</a>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function () {
+  var SUPABASE_URL = 'https://bsitzqroffupcsserqbs.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_fst1Ow6PXFauxS7YmxPkPw_qk2JPaSw';
+  var msg = document.getElementById('msg');
+  var form = document.getElementById('form');
+  var go = document.getElementById('go');
+  var save = document.getElementById('save');
+
+  function say(text, kind) {
+    msg.textContent = text;
+    msg.className = 'msg' + (kind ? ' ' + kind : '');
+    msg.hidden = false;
+  }
+
+  if (!window.supabase) {
+    say('تعذر تحميل مكتبة الاتصال. تحقق من الإنترنت وأعد تحميل الصفحة.', 'err');
+    return;
+  }
+
+  var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    auth: { detectSessionInUrl: true, persistSession: true, autoRefreshToken: true }
+  });
+
+  var params = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+  if (params.get('error_description')) {
+    say('الرابط غير صالح أو انتهت صلاحيته: ' + params.get('error_description'), 'err');
+    return;
+  }
+
+  sb.auth.getSession().then(function (res) {
+    if (res && res.data && res.data.session) {
+      say('أدخل كلمة المرور الجديدة ثم اضغط حفظ.');
+      form.hidden = false;
+    } else {
+      say('الرابط غير صالح أو انتهت صلاحيته. اطلب رابط استعادة جديد من التطبيق.', 'err');
+    }
+  }).catch(function () {
+    say('تعذر التحقق من الرابط. أعد تحميل الصفحة أو اطلب رابطًا جديدًا.', 'err');
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var p1 = document.getElementById('p1').value;
+    var p2 = document.getElementById('p2').value;
+    if (p1.length < 6) { say('كلمة المرور يجب أن تكون 6 أحرف على الأقل.', 'err'); return; }
+    if (p1 !== p2) { say('كلمتا المرور غير متطابقتين.', 'err'); return; }
+    save.disabled = true;
+    say('جاري الحفظ…');
+    sb.auth.updateUser({ password: p1 }).then(function (out) {
+      if (out && out.error) {
+        save.disabled = false;
+        say('تعذر حفظ كلمة المرور: ' + out.error.message, 'err');
+        return;
+      }
+      form.hidden = true;
+      say('تم تعيين كلمة المرور بنجاح. يمكنك الآن الدخول إلى التطبيق.', 'ok');
+      go.hidden = false;
+      sb.auth.signOut();
+    }).catch(function () {
+      save.disabled = false;
+      say('حدث خطأ غير متوقع. أعد المحاولة.', 'err');
+    });
+  });
+})();
+</script>
+</body>
+</html>
