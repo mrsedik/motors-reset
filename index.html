@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>تعيين كلمة مرور جديدة | المهندس جمال كشك</title>
+<title>استعادة كلمة المرور | المهندس جمال كشك</title>
 <style>
   :root { --brand:#1e3a5f; --accent:#e8833a; }
   * { box-sizing:border-box; }
@@ -29,16 +29,24 @@
 </head>
 <body>
 <div class="card">
-  <h1>تعيين كلمة مرور جديدة</h1>
+  <h1 id="heading">استعادة كلمة المرور</h1>
   <p class="sub">نظام إدارة المحل — المهندس جمال كشك</p>
-  <p id="msg" class="msg">جاري التحقق من الرابط…</p>
-  <form id="form" hidden>
+  <p id="msg" class="msg" role="status" aria-live="polite" hidden></p>
+
+  <form id="request-form">
+    <label for="email">الإيميل</label>
+    <input id="email" type="email" autocomplete="email" required>
+    <button id="send" type="submit">ابعت لينك استعادة الباسورد</button>
+  </form>
+
+  <form id="password-form" hidden>
     <label for="p1">كلمة المرور الجديدة</label>
     <input id="p1" type="password" autocomplete="new-password" required minlength="6">
     <label for="p2">تأكيد كلمة المرور</label>
     <input id="p2" type="password" autocomplete="new-password" required minlength="6">
     <button id="save" type="submit">حفظ كلمة المرور</button>
   </form>
+
   <a id="go" class="go" href="https://motorcycle-shop-egypt-2026.vercel.app/" hidden>الدخول إلى التطبيق</a>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -46,19 +54,40 @@
 (function () {
   var SUPABASE_URL = 'https://bsitzqroffupcsserqbs.supabase.co';
   var SUPABASE_KEY = 'sb_publishable_fst1Ow6PXFauxS7YmxPkPw_qk2JPaSw';
+  var RESET_REDIRECT_URL = 'https://mrsedik.github.io/motors-reset/';
+  var heading = document.getElementById('heading');
   var msg = document.getElementById('msg');
-  var form = document.getElementById('form');
-  var go = document.getElementById('go');
+  var requestForm = document.getElementById('request-form');
+  var passwordForm = document.getElementById('password-form');
+  var send = document.getElementById('send');
   var save = document.getElementById('save');
+  var go = document.getElementById('go');
 
   function say(text, kind) {
     msg.textContent = text;
     msg.className = 'msg' + (kind ? ' ' + kind : '');
-    msg.hidden = false;
+    msg.hidden = !text;
+  }
+
+  function showRequest(message, kind) {
+    heading.textContent = 'استعادة كلمة المرور';
+    requestForm.hidden = false;
+    passwordForm.hidden = true;
+    go.hidden = true;
+    say(message || '', kind);
+  }
+
+  function showPassword() {
+    heading.textContent = 'تعيين كلمة مرور جديدة';
+    requestForm.hidden = true;
+    passwordForm.hidden = false;
+    go.hidden = true;
+    say('أدخل كلمة المرور الجديدة ثم اضغط حفظ.');
   }
 
   if (!window.supabase) {
-    say('تعذر تحميل مكتبة الاتصال. تحقق من الإنترنت وأعد تحميل الصفحة.', 'err');
+    showRequest('تعذر تحميل مكتبة الاتصال. تحقق من الإنترنت وأعد تحميل الصفحة.', 'err');
+    send.disabled = true;
     return;
   }
 
@@ -66,45 +95,84 @@
     auth: { detectSessionInUrl: true, persistSession: true, autoRefreshToken: true }
   });
 
-  var params = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
-  if (params.get('error_description')) {
-    say('الرابط غير صالح أو انتهت صلاحيته: ' + params.get('error_description'), 'err');
-    return;
-  }
+  var hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+  var queryParams = new URLSearchParams(window.location.search || '');
+  var authError = hashParams.get('error_description') || queryParams.get('error_description');
+  var isRecoveryLink = hashParams.get('type') === 'recovery' || queryParams.has('code');
 
-  sb.auth.getSession().then(function (res) {
-    if (res && res.data && res.data.session) {
-      say('أدخل كلمة المرور الجديدة ثم اضغط حفظ.');
-      form.hidden = false;
-    } else {
-      say('الرابط غير صالح أو انتهت صلاحيته. اطلب رابط استعادة جديد من التطبيق.', 'err');
-    }
-  }).catch(function () {
-    say('تعذر التحقق من الرابط. أعد تحميل الصفحة أو اطلب رابطًا جديدًا.', 'err');
+  sb.auth.onAuthStateChange(function (event, session) {
+    if (event === 'PASSWORD_RECOVERY' && session) showPassword();
   });
 
-  form.addEventListener('submit', function (e) {
+  if (authError) {
+    showRequest('الرابط غير صالح أو انتهت صلاحيته. اطلب رابط استعادة جديد.', 'err');
+  } else if (isRecoveryLink) {
+    heading.textContent = 'تعيين كلمة مرور جديدة';
+    requestForm.hidden = true;
+    passwordForm.hidden = true;
+    say('جاري التحقق من الرابط…');
+    sb.auth.getSession().then(function (res) {
+      if (res && res.data && res.data.session) {
+        showPassword();
+      } else {
+        showRequest('الرابط غير صالح أو انتهت صلاحيته. اطلب رابط استعادة جديد.', 'err');
+      }
+    }).catch(function () {
+      showRequest('تعذر التحقق من الرابط. اطلب رابط استعادة جديد.', 'err');
+    });
+  } else {
+    showRequest();
+  }
+
+  requestForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    send.disabled = true;
+    say('جاري إرسال الطلب…');
+    try {
+      var result = await sb.auth.resetPasswordForEmail(
+        document.getElementById('email').value.trim(),
+        { redirectTo: RESET_REDIRECT_URL }
+      );
+      if (result && result.error) {
+        say('تعذر إرسال الطلب الآن. حاول مرة أخرى بعد قليل.', 'err');
+      } else {
+        say('لو الإيميل مسجل، اللينك اتبعت.', 'ok');
+      }
+    } catch (e) {
+      say('تعذر إرسال الطلب الآن. حاول مرة أخرى بعد قليل.', 'err');
+    } finally {
+      send.disabled = false;
+    }
+  });
+
+  passwordForm.addEventListener('submit', async function (e) {
     e.preventDefault();
     var p1 = document.getElementById('p1').value;
     var p2 = document.getElementById('p2').value;
     if (p1.length < 6) { say('كلمة المرور يجب أن تكون 6 أحرف على الأقل.', 'err'); return; }
     if (p1 !== p2) { say('كلمتا المرور غير متطابقتين.', 'err'); return; }
     save.disabled = true;
-    say('جاري الحفظ…');
-    sb.auth.updateUser({ password: p1 }).then(function (out) {
-      if (out && out.error) {
+    say('جاري حفظ كلمة المرور…');
+    try {
+      var result = await sb.auth.updateUser({ password: p1 });
+      if (result && result.error) {
         save.disabled = false;
-        say('تعذر حفظ كلمة المرور: ' + out.error.message, 'err');
+        say('تعذر حفظ كلمة المرور. حاول مرة أخرى.', 'err');
         return;
       }
-      form.hidden = true;
+      var signOutResult = await sb.auth.signOut();
+      if (signOutResult && signOutResult.error) {
+        say('تم تغيير كلمة المرور، لكن تعذر تسجيل الخروج. أعد تحميل الصفحة قبل الدخول.', 'err');
+        save.disabled = false;
+        return;
+      }
+      passwordForm.hidden = true;
       say('تم تعيين كلمة المرور بنجاح. يمكنك الآن الدخول إلى التطبيق.', 'ok');
       go.hidden = false;
-      sb.auth.signOut();
-    }).catch(function () {
+    } catch (e) {
       save.disabled = false;
       say('حدث خطأ غير متوقع. أعد المحاولة.', 'err');
-    });
+    }
   });
 })();
 </script>
